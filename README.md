@@ -88,11 +88,17 @@ curl -X POST http://localhost:8001/api/v1/content/generate \
 
 ## 📖 Documentation
 
-### Essential Reading
-1. **[context.md](./context.md)** - Complete project plan and architecture (READ THIS FIRST!)
-2. **[DEVELOPMENT_PHILOSOPHY.md](./DEVELOPMENT_PHILOSOPHY.md)** - Development approach and principles
-3. **[API.md](./docs/API.md)** - API documentation (to be created)
-4. **[CONTENT_TYPES.md](./docs/CONTENT_TYPES.md)** - Detailed content type specifications (to be created)
+### Essential Reading (Start Here!)
+1. **[IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md)** - 🆕 Complete implementation plan with frontend specs, pages, and deployment (START HERE!)
+2. **[MODULAR_ARCHITECTURE.md](./MODULAR_ARCHITECTURE.md)** - 🆕 Microservices design with syllabus integration
+3. **[EXTENSIBLE_CONTENT_DESIGN.md](./EXTENSIBLE_CONTENT_DESIGN.md)** - 🆕 Question types, assessment system, and extensibility
+4. **[context.md](./context.md)** - Original detailed technical plan and architecture
+5. **[DEVELOPMENT_PHILOSOPHY.md](./DEVELOPMENT_PHILOSOPHY.md)** - Development approach and principles
+
+### Quick References
+- **[QUICK_START.md](./QUICK_START.md)** - Getting started guide
+- **[MODEL_CONFIG_UPDATE.md](./MODEL_CONFIG_UPDATE.md)** - OpenAI model configuration
+- **[VISUAL_OVERVIEW.md](./VISUAL_OVERVIEW.md)** - Visual architecture diagrams
 
 ### Related Documentation
 - **Syllabus System**: `../syllabus/README.md`
