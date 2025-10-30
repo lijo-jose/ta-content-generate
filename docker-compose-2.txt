@@ -1,0 +1,118 @@
+version: '3.8'
+
+networks:
+  tulio-academy:
+    driver: bridge
+
+services:
+  # ============================================================================
+  # SHARED INFRASTRUCTURE (PostgreSQL & Qdrant)
+  # ============================================================================
+  
+  postgres:
+    image: postgres:latest
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - tulio-academy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    networks:
+      - tulio-academy
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__GRPC_PORT: 6334
+    restart: unless-stopped
+
+  # ============================================================================
+  # SYLLABUS MICROSERVICE
+  # ============================================================================
+  
+  syllabus-api:
+    build:
+      context: ../syllabus
+      dockerfile: Dockerfile
+    container_name: syllabus-api
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/syllabus_db
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: syllabus
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+    ports:
+      - "8000:8000"
+    networks:
+      - tulio-academy
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../syllabus/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+
+  # ============================================================================
+  # CONTENT GENERATOR MICROSERVICE
+  # ============================================================================
+
+  content-api:
+    build: ./backend
+    container_name: content-api
+    environment:
+      # Database - Uses shared PostgreSQL instance with content_db database
+      # PostgreSQL container runs from syllabus docker-compose
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/content_db
+      
+      # External Services - Reuse from syllabus
+      SYLLABUS_API_URL: ${SYLLABUS_API_URL:-http://syllabus-api:8000}
+      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+      QDRANT_COLLECTION: content_items
+      
+      # OpenAI
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_MODEL_SHORT_NOTES: ${OPENAI_MODEL_SHORT_NOTES:-gpt-4o-mini}
+      OPENAI_MODEL_DETAILED: ${OPENAI_MODEL_DETAILED:-gpt-4o}
+      OPENAI_MODEL_QA: ${OPENAI_MODEL_QA:-gpt-4o-mini}
+      OPENAI_MODEL_PROBLEM: ${OPENAI_MODEL_PROBLEM:-gpt-4o}
+      OPENAI_DEFAULT_MODEL: ${OPENAI_DEFAULT_MODEL:-gpt-4o-mini}
+      
+      # Service Config
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLE_METRICS: ${ENABLE_METRICS:-true}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+    ports:
+      - "8001:8001"
+    networks:
+      - tulio-academy
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  qdrant_data:
+    driver: local

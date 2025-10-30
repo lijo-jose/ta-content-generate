@@ -1215,7 +1215,7 @@ PUT /api/v1/settings
 ### Phase 2: Content Generation (Weeks 3-4)
 
 **Backend:**
-- ✅ LLM service integration (OpenAI)
+- ✅ LLM service integration (OpenAI with **Structured Outputs** - see [OPENAI_INTEGRATION.md](./OPENAI_INTEGRATION.md))
 - ✅ Content generation endpoint
 - ✅ Validation service
 - ✅ Quality scoring

@@ -1,0 +1,105 @@
+version: '3.9'
+
+services:
+  # PostgreSQL 17 - Structural data
+  postgres:
+    image: postgres:17-alpine
+    container_name: syllabus_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-syllabus}
+      POSTGRES_USER: ${POSTGRES_USER:-syllabus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-syllabus_dev_password}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - ../data/postgres:/var/lib/postgresql/data
+      - ../syllabus/schema:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-syllabus} -d ${POSTGRES_DB:-syllabus}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - syllabus_network
+    restart: unless-stopped
+
+  # Qdrant - Vector database for topic content
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: syllabus_qdrant
+    ports:
+      - "6333:6333"  # HTTP API
+      - "6334:6334"  # gRPC API
+    volumes:
+      - ../data/qdrant:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__HTTP_PORT: 6333
+      QDRANT__SERVICE__GRPC_PORT: 6334
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:6333/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - syllabus_network
+    restart: unless-stopped
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: ../syllabus/server
+      dockerfile: Dockerfile
+    container_name: syllabus_backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-syllabus}:${POSTGRES_PASSWORD:-syllabus_dev_password}@postgres:5432/${POSTGRES_DB:-syllabus}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ../syllabus/server:/app
+      - ../data/uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    networks:
+      - syllabus_network
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Next.js Frontend
+  frontend:
+    build:
+      context: ../syllabus/syllabus-ui
+      dockerfile: Dockerfile.dev
+    container_name: syllabus_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NODE_ENV: development
+    volumes:
+      - ../syllabus/syllabus-ui:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+    networks:
+      - syllabus_network
+    restart: unless-stopped
+
+networks:
+  syllabus_network:
+    driver: bridge
+
+# Note: Using local bind mounts for volumes (./data/*)
+# This keeps all data within the project folder for easy access and backup
