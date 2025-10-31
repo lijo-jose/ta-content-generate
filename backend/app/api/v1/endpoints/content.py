@@ -15,15 +15,444 @@ from app.schemas.content import (
     ContentListResponse,
     GenerateContentRequest,
     GenerateContentResponse,
+    ContentUpdate,
 )
 from app.schemas.generation import get_schema_for_content_type
 from app.services.llm_service import get_llm_service
 from app.services.syllabus_client import get_syllabus_client, TopicNotFoundError, SyllabusAPIError
+from app.services.qdrant_service import get_qdrant_service
 from app.models.content import ContentItem
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+# ============================================================================
+# Content Retrieval
+# ============================================================================
+
+@router.get("/{content_id}", response_model=ContentResponse)
+async def get_content(
+    content_id: str,
+    db: Session = Depends(get_db),
+):
+    """
+    Get a single content item by ID.
+    
+    Returns the content item with all its details including:
+    - Content blocks (the actual generated content)
+    - Metadata (model, tokens, cost, etc.)
+    - Topic information
+    - Status and timestamps
+    """
+    try:
+        content_uuid = uuid.UUID(content_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid content ID format")
+    
+    content_item = db.query(ContentItem).filter(ContentItem.id == content_uuid).first()
+    
+    if not content_item:
+        raise HTTPException(status_code=404, detail="Content not found")
+    
+    # Convert to response format
+    content_blocks = content_item.content_blocks
+    if isinstance(content_blocks, dict):
+        content_blocks = [content_blocks]
+    
+    return ContentResponse(
+        id=str(content_item.id),
+        topic_id=str(content_item.topic_id),
+        content_type=content_item.content_type,
+        content_category=content_item.content_category,
+        difficulty_level=content_item.difficulty_level,
+        title=content_item.title,
+        description=content_item.description,
+        content_blocks=content_blocks,
+        question_data=content_item.question_data,
+        answer_data=content_item.answer_data,
+        quality_score=content_item.quality_score,
+        reviewed=content_item.reviewed or False,
+        status=content_item.status,
+        is_active=content_item.is_active,
+        created_at=content_item.created_at,
+        updated_at=content_item.updated_at,
+        tags=[],  # TODO: Add tags support
+    )
+
+
+@router.get("/topic/{topic_id}", response_model=ContentListResponse)
+async def get_content_by_topic(
+    topic_id: str,
+    content_type: Optional[str] = Query(None, description="Filter by content type"),
+    difficulty_level: Optional[str] = Query(None, description="Filter by difficulty level"),
+    status: Optional[str] = Query(None, description="Filter by status"),
+    skip: int = Query(0, ge=0, description="Number of items to skip"),
+    limit: int = Query(100, ge=1, le=100, description="Number of items to return"),
+    db: Session = Depends(get_db),
+):
+    """
+    Get all content items for a specific topic.
+    
+    Supports filtering by:
+    - `content_type`: mcq_single, short_notes, etc.
+    - `difficulty_level`: beginner, intermediate, advanced
+    - `status`: draft, published, archived
+    
+    Returns paginated list of content items.
+    """
+    try:
+        topic_uuid = uuid.UUID(topic_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid topic ID format")
+    
+    # Build query
+    query = db.query(ContentItem).filter(ContentItem.topic_id == topic_uuid)
+    
+    # Apply filters
+    if content_type:
+        query = query.filter(ContentItem.content_type == content_type)
+    if difficulty_level:
+        query = query.filter(ContentItem.difficulty_level == difficulty_level)
+    if status:
+        query = query.filter(ContentItem.status == status)
+    
+    # Get total count
+    total = query.count()
+    
+    # Apply pagination and ordering
+    items = query.order_by(ContentItem.created_at.desc()).offset(skip).limit(limit).all()
+    
+    # Convert to response format
+    content_items = []
+    for item in items:
+        content_blocks = item.content_blocks
+        if isinstance(content_blocks, dict):
+            content_blocks = [content_blocks]
+        
+        content_items.append(ContentResponse(
+            id=str(item.id),
+            topic_id=str(item.topic_id),
+            content_type=item.content_type,
+            content_category=item.content_category,
+            difficulty_level=item.difficulty_level,
+            title=item.title,
+            description=item.description,
+            content_blocks=content_blocks,
+            question_data=item.question_data,
+            answer_data=item.answer_data,
+            quality_score=item.quality_score,
+            reviewed=item.reviewed or False,
+            status=item.status,
+            is_active=item.is_active,
+            created_at=item.created_at,
+            updated_at=item.updated_at,
+            tags=[],
+        ))
+    
+    # Calculate pagination info
+    page_size = limit
+    total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
+    current_page = (skip // page_size) + 1 if page_size > 0 else 1
+    
+    return ContentListResponse(
+        items=content_items,
+        total=total,
+        page=current_page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
+@router.get("/", response_model=ContentListResponse)
+async def list_content(
+    content_type: Optional[str] = Query(None, description="Filter by content type"),
+    content_category: Optional[str] = Query(None, description="Filter by category"),
+    difficulty_level: Optional[str] = Query(None, description="Filter by difficulty level"),
+    status: Optional[str] = Query(None, description="Filter by status"),
+    skip: int = Query(0, ge=0, description="Number of items to skip"),
+    limit: int = Query(100, ge=1, le=100, description="Number of items to return"),
+    db: Session = Depends(get_db),
+):
+    """
+    List all content items with optional filters.
+    
+    Supports filtering by:
+    - `content_type`: mcq_single, short_notes, problem_solving, etc.
+    - `content_category`: assessment, learning, practice, reference
+    - `difficulty_level`: beginner, intermediate, advanced
+    - `status`: draft, published, archived
+    
+    Returns paginated list of content items ordered by creation date (newest first).
+    """
+    # Build query
+    query = db.query(ContentItem)
+    
+    # Apply filters
+    if content_type:
+        query = query.filter(ContentItem.content_type == content_type)
+    if content_category:
+        query = query.filter(ContentItem.content_category == content_category)
+    if difficulty_level:
+        query = query.filter(ContentItem.difficulty_level == difficulty_level)
+    if status:
+        query = query.filter(ContentItem.status == status)
+    
+    # Get total count
+    total = query.count()
+    
+    # Apply pagination and ordering
+    items = query.order_by(ContentItem.created_at.desc()).offset(skip).limit(limit).all()
+    
+    # Convert to response format
+    content_items = []
+    for item in items:
+        content_blocks = item.content_blocks
+        if isinstance(content_blocks, dict):
+            content_blocks = [content_blocks]
+        
+        content_items.append(ContentResponse(
+            id=str(item.id),
+            topic_id=str(item.topic_id),
+            content_type=item.content_type,
+            content_category=item.content_category,
+            difficulty_level=item.difficulty_level,
+            title=item.title,
+            description=item.description,
+            content_blocks=content_blocks,
+            question_data=item.question_data,
+            answer_data=item.answer_data,
+            quality_score=item.quality_score,
+            reviewed=item.reviewed or False,
+            status=item.status,
+            is_active=item.is_active,
+            created_at=item.created_at,
+            updated_at=item.updated_at,
+            tags=[],
+        ))
+    
+    # Calculate pagination info
+    page_size = limit
+    total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
+    current_page = (skip // page_size) + 1 if page_size > 0 else 1
+    
+    return ContentListResponse(
+        items=content_items,
+        total=total,
+        page=current_page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
+# ============================================================================
+# Content Management
+# ============================================================================
+
+@router.put("/{content_id}", response_model=ContentResponse)
+async def update_content(
+    content_id: str,
+    update_data: ContentUpdate,
+    db: Session = Depends(get_db),
+):
+    """
+    Update an existing content item.
+    
+    Allows updating:
+    - Title and description
+    - Content blocks, question/answer data
+    - Difficulty level
+    - Status
+    - Tags
+    
+    Returns the updated content item.
+    """
+    try:
+        content_uuid = uuid.UUID(content_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid content ID format")
+    
+    content_item = db.query(ContentItem).filter(ContentItem.id == content_uuid).first()
+    
+    if not content_item:
+        raise HTTPException(status_code=404, detail="Content not found")
+    
+    # Update fields if provided
+    if update_data.title is not None:
+        content_item.title = update_data.title
+    if update_data.description is not None:
+        content_item.description = update_data.description
+    if update_data.content_blocks is not None:
+        content_item.content_blocks = update_data.content_blocks
+    if update_data.question_data is not None:
+        content_item.question_data = update_data.question_data
+    if update_data.answer_data is not None:
+        content_item.answer_data = update_data.answer_data
+    if update_data.difficulty_level is not None:
+        content_item.difficulty_level = update_data.difficulty_level
+    if update_data.status is not None:
+        content_item.status = update_data.status
+    
+    content_item.updated_at = datetime.utcnow()
+    
+    try:
+        db.commit()
+        db.refresh(content_item)
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error updating content: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update content")
+    
+    # Convert to response format
+    content_blocks = content_item.content_blocks
+    if isinstance(content_blocks, dict):
+        content_blocks = [content_blocks]
+    
+    return ContentResponse(
+        id=str(content_item.id),
+        topic_id=str(content_item.topic_id),
+        content_type=content_item.content_type,
+        content_category=content_item.content_category,
+        difficulty_level=content_item.difficulty_level,
+        title=content_item.title,
+        description=content_item.description,
+        content_blocks=content_blocks,
+        question_data=content_item.question_data,
+        answer_data=content_item.answer_data,
+        quality_score=content_item.quality_score,
+        reviewed=content_item.reviewed or False,
+        status=content_item.status,
+        is_active=content_item.is_active,
+        created_at=content_item.created_at,
+        updated_at=content_item.updated_at,
+        tags=[],
+    )
+
+
+@router.patch("/{content_id}/status")
+async def update_content_status(
+    content_id: str,
+    status: str = Query(..., description="New status: draft, review, published, archived"),
+    db: Session = Depends(get_db),
+):
+    """
+    Update the status of a content item.
+    
+    Supported status transitions:
+    - draft → review → published
+    - Any status → archived
+    
+    Returns the updated content item.
+    """
+    try:
+        content_uuid = uuid.UUID(content_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid content ID format")
+    
+    # Validate status
+    valid_statuses = ["draft", "review", "published", "archived"]
+    if status not in valid_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status. Must be one of: {', '.join(valid_statuses)}"
+        )
+    
+    content_item = db.query(ContentItem).filter(ContentItem.id == content_uuid).first()
+    
+    if not content_item:
+        raise HTTPException(status_code=404, detail="Content not found")
+    
+    # Update status
+    content_item.status = status
+    content_item.updated_at = datetime.utcnow()
+    
+    # If publishing, mark as reviewed
+    if status == "published":
+        content_item.reviewed = True
+        content_item.reviewed_at = datetime.utcnow()
+    
+    try:
+        db.commit()
+        db.refresh(content_item)
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error updating content status: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update content status")
+    
+    # Convert to response format
+    content_blocks = content_item.content_blocks
+    if isinstance(content_blocks, dict):
+        content_blocks = [content_blocks]
+    
+    return ContentResponse(
+        id=str(content_item.id),
+        topic_id=str(content_item.topic_id),
+        content_type=content_item.content_type,
+        content_category=content_item.content_category,
+        difficulty_level=content_item.difficulty_level,
+        title=content_item.title,
+        description=content_item.description,
+        content_blocks=content_blocks,
+        question_data=content_item.question_data,
+        answer_data=content_item.answer_data,
+        quality_score=content_item.quality_score,
+        reviewed=content_item.reviewed or False,
+        status=content_item.status,
+        is_active=content_item.is_active,
+        created_at=content_item.created_at,
+        updated_at=content_item.updated_at,
+        tags=[],
+    )
+
+
+@router.delete("/{content_id}")
+async def delete_content(
+    content_id: str,
+    hard_delete: bool = Query(False, description="Permanently delete (true) or soft delete (false)"),
+    db: Session = Depends(get_db),
+):
+    """
+    Delete a content item.
+    
+    By default, performs a soft delete (marks as inactive).
+    Set `hard_delete=true` to permanently remove from database.
+    
+    Returns success message.
+    """
+    try:
+        content_uuid = uuid.UUID(content_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid content ID format")
+    
+    content_item = db.query(ContentItem).filter(ContentItem.id == content_uuid).first()
+    
+    if not content_item:
+        raise HTTPException(status_code=404, detail="Content not found")
+    
+    try:
+        if hard_delete:
+            # Permanent delete
+            db.delete(content_item)
+            message = "Content permanently deleted"
+        else:
+            # Soft delete
+            content_item.is_active = False
+            content_item.deleted_at = datetime.utcnow()
+            message = "Content marked as deleted"
+        
+        db.commit()
+        
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error deleting content: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to delete content")
+    
+    return {
+        "success": True,
+        "message": message,
+        "content_id": content_id
+    }
 
 
 # ============================================================================
@@ -138,6 +567,28 @@ async def generate_content(
         db.add(content_item)
         db.commit()
         db.refresh(content_item)
+        
+        # Store in Qdrant for semantic search
+        try:
+            qdrant_service = get_qdrant_service()
+            await qdrant_service.store_content(
+                content_id=str(content_item.id),
+                topic_id=str(content_item.topic_id),
+                content_data={
+                    "title": content_item.title,
+                    "description": content_item.description,
+                    "content_type": content_item.content_type,
+                    "content_category": content_item.content_category,
+                    "difficulty_level": content_item.difficulty_level,
+                    "content_blocks": content_item.content_blocks,
+                    "question_data": content_item.question_data,
+                    "status": content_item.status,
+                }
+            )
+            logger.info(f"Stored content {content_item.id} in Qdrant")
+        except Exception as e:
+            logger.warning(f"Failed to store content in Qdrant: {str(e)}")
+            # Don't fail the request if Qdrant storage fails
         
         logger.info(
             f"Content generated successfully: content_id={content_id}, "
@@ -346,3 +797,67 @@ async def delete_content(
     """
     # TODO: Implement content deletion
     raise HTTPException(status_code=501, detail="Not implemented yet")
+
+
+# ============================================================================
+# Semantic Search
+# ============================================================================
+
+@router.get("/search/similar")
+async def search_similar_content(
+    query: Optional[str] = Query(None, description="Search query text"),
+    content_id: Optional[str] = Query(None, description="Find similar to this content ID"),
+    content_type: Optional[str] = Query(None, description="Filter by content type"),
+    difficulty_level: Optional[str] = Query(None, description="Filter by difficulty"),
+    limit: int = Query(10, ge=1, le=50, description="Maximum number of results"),
+):
+    """
+    Search for similar content using semantic search.
+    
+    Provide either:
+    - `query`: Text to search for (will find semantically similar content)
+    - `content_id`: Find content similar to this item
+    
+    Optional filters:
+    - `content_type`: mcq_single, short_notes, etc.
+    - `difficulty_level`: beginner, intermediate, advanced
+    
+    Returns list of similar content items with similarity scores.
+    """
+    if not query and not content_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Either 'query' or 'content_id' must be provided"
+        )
+    
+    try:
+        qdrant_service = get_qdrant_service()
+        
+        # Prepare filters
+        filters = {}
+        if content_type:
+            filters["content_type"] = content_type
+        if difficulty_level:
+            filters["difficulty_level"] = difficulty_level
+        
+        # Search
+        results = await qdrant_service.search_similar_content(
+            query_text=query,
+            content_id=content_id,
+            limit=limit,
+            filters=filters if filters else None
+        )
+        
+        return {
+            "query": query,
+            "content_id": content_id,
+            "results": results,
+            "total": len(results)
+        }
+        
+    except Exception as e:
+        logger.error(f"Search failed: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Search failed: {str(e)}"
+        )
