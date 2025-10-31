@@ -106,7 +106,7 @@ services:
     restart: unless-stopped
     command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 
-  # Next.js Frontend
+  # Next.js Frontend (Syllabus UI)
   frontend:
     build:
       context: ../syllabus/syllabus-ui
@@ -123,6 +123,28 @@ services:
       - /app/.next
     depends_on:
       - backend
+    networks:
+      - syllabus_network
+    restart: unless-stopped
+
+  # Content Generator Frontend (Next.js)
+  content-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: content_frontend
+    ports:
+      - "3001:3001"
+    environment:
+      NEXT_PUBLIC_CONTENT_API_URL: http://localhost:8001/api/v1
+      NODE_ENV: development
+      PORT: 3001
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - content-backend
     networks:
       - syllabus_network
     restart: unless-stopped

@@ -42,13 +42,35 @@ docker-compose up -d
 ./scripts/run-migrations.sh
 ```
 
+### Access the Services
+
+Once all services are running:
+
+- **Content Generator UI**: http://localhost:3001
+  - Generate and manage educational content
+  - Browse with filters (type, difficulty, status)
+  - View and edit content items
+  
+- **Content API**: http://localhost:8001/api/v1
+  - API documentation: http://localhost:8001/docs
+  - Health check: http://localhost:8001/health
+  
+- **Syllabus UI**: http://localhost:3000
+  - Main syllabus management interface
+  
+- **Syllabus API**: http://localhost:8000
+  - API documentation: http://localhost:8000/docs
+
+- **Qdrant Dashboard**: http://localhost:6333/dashboard
+  - Vector database management
+
 See [scripts/README.md](./scripts/README.md) for detailed documentation.
 
 ## �📋 Project Status
 
 **Current Phase:** Phase 1 - Foundation ✅ **COMPLETE**  
 **Started:** October 28, 2025  
-**Last Updated:** October 30, 2025
+**Last Updated:** October 31, 2025
 
 ### Completed ✅
 - ✅ Backend project structure
@@ -58,34 +80,56 @@ See [scripts/README.md](./scripts/README.md) for detailed documentation.
 - ✅ Alembic migrations framework
 - ✅ Shared infrastructure (PostgreSQL & Qdrant)
 - ✅ Setup automation scripts
+- ✅ Content generation with OpenAI Responses API
+- ✅ All 7 content types implemented
+- ✅ Content retrieval endpoints (GET by ID, topic, list)
+- ✅ Content management endpoints (PUT, PATCH, DELETE)
+- ✅ Qdrant vector storage with semantic search
+- ✅ Frontend UI with React/Next.js
+- ✅ Content Generator, Browser, and Viewer components
 
 ### In Progress 🚧
-- ⏳ LLM service with OpenAI Structured Outputs
-- ⏳ Syllabus API client
-- ⏳ Content generation endpoints
-- ⏳ Validation and quality scoring
+- ⏳ Testing all content types end-to-end
+- ⏳ Batch content generation
+- ⏳ Advanced quality scoring
 
 ## 🏗️ Architecture
 
 ```
-┌─────────────────────────────────────────────────┐
-│          Shared Infrastructure                  │
-├─────────────────────────────────────────────────┤
-│                                                 │
-│  ┌──────────┐         ┌──────────────┐        │
-│  │ Syllabus │◄───────►│   Content    │        │
-│  │  :8000   │         │    :8001     │        │
-│  └────┬─────┘         └──────┬───────┘        │
-│       │                      │                 │
-│       ▼                      ▼                 │
-│  ┌─────────────────┐  ┌─────────────┐        │
-│  │   PostgreSQL    │  │   Qdrant    │        │
-│  │   :5432         │  │   :6333     │        │
-│  │ • syllabus      │  │ • syllabus  │        │
-│  │ • content_db    │  │ • content   │        │
-│  └─────────────────┘  └─────────────┘        │
-└─────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────┐
+│               Shared Infrastructure                     │
+├─────────────────────────────────────────────────────────┤
+│                                                         │
+│  ┌────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │  Syllabus  │  │   Content    │  │   Content    │  │
+│  │    UI      │  │   Generator  │  │   Backend    │  │
+│  │  :3000     │  │      UI      │  │    :8001     │  │
+│  └─────┬──────┘  │   :3001      │  └──────┬───────┘  │
+│        │         └──────┬───────┘         │           │
+│        │                │                 │           │
+│        ▼                ▼                 ▼           │
+│  ┌──────────┐         HTTP API      ┌──────────┐    │
+│  │ Syllabus │◄───────────────────────┤ Content  │    │
+│  │  :8000   │                        │  :8001   │    │
+│  └────┬─────┘                        └────┬─────┘    │
+│       │                                   │           │
+│       ▼                                   ▼           │
+│  ┌─────────────────┐              ┌─────────────┐   │
+│  │   PostgreSQL    │              │   Qdrant    │   │
+│  │   :5432         │              │   :6333     │   │
+│  │ • syllabus      │              │ • syllabus  │   │
+│  │ • content_db    │              │ • content   │   │
+│  └─────────────────┘              └─────────────┘   │
+└─────────────────────────────────────────────────────────┘
 ```
+
+### Services
+- **Syllabus UI** (Port 3000) - Main syllabus management interface
+- **Content Generator UI** (Port 3001) - Content generation and management interface
+- **Syllabus Backend** (Port 8000) - Syllabus API
+- **Content Backend** (Port 8001) - Content generation API
+- **PostgreSQL** (Port 5432) - Shared database with 2 databases
+- **Qdrant** (Port 6333) - Vector database for semantic search
 
 ### Content Types
 1. **Short Notes** - Concise summaries (150-300 words)
