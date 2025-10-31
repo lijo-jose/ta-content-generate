@@ -31,16 +31,14 @@ class MCQSingleAnswer(BaseModel):
         max_length=4
     )
     explanation: str = Field(description="Explanation in ContentRenderer format")
-    hint: Optional[str] = Field(
-        default=None,
-        description="Optional hint in ContentRenderer format"
+    hint: str = Field(
+        description="Hint in ContentRenderer format (use empty string if none)"
     )
     difficulty_level: str = Field(
         description="Difficulty: beginner, intermediate, or advanced"
     )
     tags: List[str] = Field(
-        default=[],
-        description="Relevant tags for classification"
+        description="Relevant tags for classification (use empty list if none)"
     )
 
 
@@ -80,9 +78,8 @@ class ProblemSolvingStep(BaseModel):
     
     step_number: int = Field(description="Step number (1, 2, 3, ...)")
     description: str = Field(description="Step description in ContentRenderer format")
-    mathematical_work: Optional[str] = Field(
-        default=None,
-        description="Math equations/work for this step in ContentRenderer format"
+    mathematical_work: str = Field(
+        description="Math equations/work for this step in ContentRenderer format (use empty string if none)"
     )
 
 
@@ -94,7 +91,7 @@ class ProblemSolving(BaseModel):
         description="Problem statement in ContentRenderer format"
     )
     given_data: List[str] = Field(
-        description="List of given information"
+        description="List of given information (use empty list if none)"
     )
     solution_steps: List[ProblemSolvingStep] = Field(
         description="Step-by-step solution",
@@ -104,14 +101,13 @@ class ProblemSolving(BaseModel):
         description="Final answer in ContentRenderer format"
     )
     key_concepts: List[str] = Field(
-        description="Key concepts used in this problem"
+        description="Key concepts used in this problem (use empty list if none)"
     )
     difficulty_level: str = Field(
         description="Difficulty: beginner, intermediate, or advanced"
     )
     tags: List[str] = Field(
-        default=[],
-        description="Relevant tags"
+        description="Relevant tags (use empty list if none)"
     )
 
 
@@ -125,25 +121,20 @@ class QuickReference(BaseModel):
     
     title: str = Field(description="Title/name of the concept")
     content: str = Field(description="Main content in ContentRenderer format")
-    formula: Optional[str] = Field(
-        default=None,
-        description="Formula in LaTeX format (if applicable)"
+    formula: str = Field(
+        description="Formula in LaTeX format (use empty string if not applicable)"
     )
-    when_to_use: Optional[str] = Field(
-        default=None,
-        description="When to use this (if applicable)"
+    when_to_use: str = Field(
+        description="When to use this (use empty string if not applicable)"
     )
-    example: Optional[str] = Field(
-        default=None,
-        description="Brief example in ContentRenderer format"
+    example: str = Field(
+        description="Brief example in ContentRenderer format (use empty string if none)"
     )
     related_concepts: List[str] = Field(
-        default=[],
-        description="Related concepts/topics"
+        description="Related concepts/topics (use empty list if none)"
     )
     tags: List[str] = Field(
-        default=[],
-        description="Relevant tags"
+        description="Relevant tags (use empty list if none)"
     )
 
 
@@ -157,16 +148,14 @@ class QAPair(BaseModel):
     
     question: str = Field(description="Question in ContentRenderer format")
     answer: str = Field(description="Answer in ContentRenderer format")
-    explanation: Optional[str] = Field(
-        default=None,
-        description="Additional explanation in ContentRenderer format"
+    explanation: str = Field(
+        description="Additional explanation in ContentRenderer format (use empty string if none)"
     )
     difficulty_level: str = Field(
         description="Difficulty: beginner, intermediate, or advanced"
     )
     tags: List[str] = Field(
-        default=[],
-        description="Relevant tags"
+        description="Relevant tags (use empty list if none)"
     )
 
 
@@ -180,13 +169,11 @@ class Flashcard(BaseModel):
     
     front: str = Field(description="Front of card in ContentRenderer format")
     back: str = Field(description="Back of card in ContentRenderer format")
-    hint: Optional[str] = Field(
-        default=None,
-        description="Optional hint in ContentRenderer format"
+    hint: str = Field(
+        description="Hint in ContentRenderer format (use empty string if none)"
     )
     tags: List[str] = Field(
-        default=[],
-        description="Relevant tags"
+        description="Relevant tags (use empty list if none)"
     )
 
 
@@ -212,22 +199,19 @@ class DetailedDescription(BaseModel):
         description="Content sections",
         min_length=2
     )
-    conclusion: Optional[str] = Field(
-        default=None,
-        description="Conclusion in ContentRenderer format"
+    conclusion: str = Field(
+        description="Conclusion in ContentRenderer format (use empty string if none)"
     )
     key_takeaways: List[str] = Field(
-        description="Key takeaways",
+        description="Key takeaways (3-7 items)",
         min_length=3,
         max_length=7
     )
-    further_reading: Optional[List[str]] = Field(
-        default=None,
-        description="Suggestions for further reading"
+    further_reading: List[str] = Field(
+        description="Suggestions for further reading (use empty list if none)"
     )
     tags: List[str] = Field(
-        default=[],
-        description="Relevant tags"
+        description="Relevant tags (use empty list if none)"
     )
 
 
