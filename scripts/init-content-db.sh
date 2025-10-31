@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Initialize content_db database in shared PostgreSQL instance
-# Run this after starting syllabus docker-compose
+# Run this after starting docker compose
 
 set -e
 
@@ -14,22 +14,26 @@ RED='\033[0;31m'
 NC='\033[0m' # No Color
 
 # Check if postgres container is running
-if ! docker ps | grep -q postgres; then
+if ! docker ps | grep -q "syllabus_postgres"; then
     echo -e "${RED}❌ PostgreSQL container not running${NC}"
-    echo "Please start syllabus services first:"
-    echo "  cd ../syllabus && docker-compose up -d"
+    echo "Please start services first:"
+    echo "  docker compose up -d postgres"
     exit 1
 fi
 
 echo -e "${YELLOW}Creating content_db database if it doesn't exist...${NC}"
 
-# Create the database (will fail silently if exists)
-docker exec -i postgres psql -U postgres -c "CREATE DATABASE content_db;" 2>/dev/null || {
+# Get postgres credentials from environment or use defaults
+POSTGRES_USER=${POSTGRES_USER:-syllabus}
+POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-syllabus_dev_password}
+
+# Create the database (will show error if exists, which is fine)
+docker exec syllabus_postgres psql -U ${POSTGRES_USER} -c "CREATE DATABASE content_db;" 2>/dev/null || {
     echo -e "${YELLOW}Database content_db already exists${NC}"
 }
 
 # Verify database exists
-DB_EXISTS=$(docker exec -i postgres psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='content_db'")
+DB_EXISTS=$(docker exec syllabus_postgres psql -U ${POSTGRES_USER} -tAc "SELECT 1 FROM pg_database WHERE datname='content_db'")
 
 if [ "$DB_EXISTS" = "1" ]; then
     echo -e "${GREEN}✅ Database content_db is ready${NC}"
@@ -37,13 +41,14 @@ if [ "$DB_EXISTS" = "1" ]; then
     # Show database info
     echo ""
     echo "Database Information:"
-    docker exec -i postgres psql -U postgres -c "\l content_db"
+    docker exec syllabus_postgres psql -U ${POSTGRES_USER} -c "\l content_db"
     
     echo ""
-    echo -e "${GREEN}✅ You can now run migrations:${NC}"
-    echo "  cd /Users/lijojose/work/tulio-academy/content"
-    echo "  docker-compose up -d"
-    echo "  docker exec -it content-api alembic upgrade head"
+    echo -e "${GREEN}✅ Database initialized successfully${NC}"
+    echo ""
+    echo "Next steps:"
+    echo "  1. Start content backend: docker compose up -d content-backend"
+    echo "  2. Run migrations: ./scripts/run-migrations.sh"
 else
     echo -e "${RED}❌ Failed to create database${NC}"
     exit 1

@@ -76,6 +76,36 @@ services:
     restart: unless-stopped
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
+  # Content Generator Backend (FastAPI)
+  content-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: content_backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-syllabus}:${POSTGRES_PASSWORD:-syllabus_dev_password}@postgres:5432/content_db
+      SYLLABUS_API_URL: http://backend:8000
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: content_items
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./backend/app:/app/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      backend:
+        condition: service_started
+    networks:
+      - syllabus_network
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+
   # Next.js Frontend
   frontend:
     build:

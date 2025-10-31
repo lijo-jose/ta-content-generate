@@ -1,43 +1,90 @@
 # Educational Content Generation System
 
-A modular system for generating educational content (short notes, Q&A, problems, detailed descriptions, quick references) for topics in the syllabus using LLM. All generated content is compatible with the ContentRenderer component format.
+A microservice for generating educational content (short notes, Q&A, problems, detailed descriptions, quick references) using LLM. Integrates with the Syllabus system and shares infrastructure (PostgreSQL & Qdrant).
 
 ## 🎯 Purpose
 
 Generate various types of educational content for syllabus topics using GPT-4/GPT-4o that can be directly rendered by the ContentRenderer component.
 
-## 📋 Project Status
+## � Quick Start
+
+### One-Command Setup
+
+```bash
+# Complete automated setup
+./scripts/setup-all.sh
+```
+
+This will:
+- ✅ Start all services (Postgres, Qdrant, Syllabus, Content)
+- ✅ Initialize content_db database
+- ✅ Run migrations
+- ✅ Verify everything is working
+
+**Prerequisites:**
+- Docker & Docker Compose installed
+- OpenAI API key in `.env` file
+
+### Manual Setup
+
+```bash
+# 1. Create environment file
+cp .env.example .env
+# Edit .env and add your OPENAI_API_KEY
+
+# 2. Start services
+docker-compose up -d
+
+# 3. Initialize database
+./scripts/init-content-db.sh
+
+# 4. Run migrations
+./scripts/run-migrations.sh
+```
+
+See [scripts/README.md](./scripts/README.md) for detailed documentation.
+
+## �📋 Project Status
 
 **Current Phase:** Phase 1 - Foundation ✅ **COMPLETE**  
 **Started:** October 28, 2025  
-**Last Updated:** October 30, 2025  
-**Implementation:** In Progress 🚀
+**Last Updated:** October 30, 2025
 
-### Phase 1 Completed ✅
+### Completed ✅
 - ✅ Backend project structure
-- ✅ FastAPI application setup
-- ✅ Database models (SQLAlchemy)
-- ✅ API schemas (Pydantic)
-- ✅ Health check endpoints
-- ✅ Docker Compose configuration
-- ✅ Alembic migrations setup
-- ✅ Basic CRUD endpoints (stubs)
+- ✅ FastAPI application with health checks
+- ✅ Database models (4 tables for content management)
+- ✅ Docker Compose setup (integrated with Syllabus)
+- ✅ Alembic migrations framework
+- ✅ Shared infrastructure (PostgreSQL & Qdrant)
+- ✅ Setup automation scripts
 
-### Next: Phase 2 - Content Generation
-- ⏳ Syllabus client integration
-- ⏳ LLM service (OpenAI)
-- ⏳ Content generation endpoint
-- ⏳ Validation service
-- ⏳ Quality scoring
+### In Progress 🚧
+- ⏳ LLM service with OpenAI Structured Outputs
+- ⏳ Syllabus API client
+- ⏳ Content generation endpoints
+- ⏳ Validation and quality scoring
 
-**Quick Start:** See [PHASE1_SETUP.md](./PHASE1_SETUP.md)
-
-## 🏗️ Architecture Overview
+## 🏗️ Architecture
 
 ```
-Syllabus Topics → Content Generator (LLM) → ContentRenderer Format
-                       ↓
-        PostgreSQL (metadata) + Qdrant (vectors)
+┌─────────────────────────────────────────────────┐
+│          Shared Infrastructure                  │
+├─────────────────────────────────────────────────┤
+│                                                 │
+│  ┌──────────┐         ┌──────────────┐        │
+│  │ Syllabus │◄───────►│   Content    │        │
+│  │  :8000   │         │    :8001     │        │
+│  └────┬─────┘         └──────┬───────┘        │
+│       │                      │                 │
+│       ▼                      ▼                 │
+│  ┌─────────────────┐  ┌─────────────┐        │
+│  │   PostgreSQL    │  │   Qdrant    │        │
+│  │   :5432         │  │   :6333     │        │
+│  │ • syllabus      │  │ • syllabus  │        │
+│  │ • content_db    │  │ • content   │        │
+│  └─────────────────┘  └─────────────┘        │
+└─────────────────────────────────────────────────┘
 ```
 
 ### Content Types

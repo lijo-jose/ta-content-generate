@@ -97,3 +97,44 @@ class ContentUpdate(BaseModel):
     difficulty_level: Optional[DifficultyLevel] = None
     status: Optional[ContentStatus] = None
     tags: Optional[List[str]] = None
+
+
+class GenerateContentRequest(BaseModel):
+    """Schema for content generation request"""
+    topic_id: str = Field(..., description="UUID of the topic to generate content for")
+    content_type: str = Field(..., description="Type of content to generate (e.g., 'mcq_single', 'short_notes')")
+    difficulty_level: Optional[DifficultyLevel] = Field(None, description="Target difficulty level")
+    additional_instructions: Optional[str] = Field(None, description="Additional generation instructions")
+    
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "topic_id": "123e4567-e89b-12d3-a456-426614174000",
+                "content_type": "mcq_single",
+                "difficulty_level": "intermediate",
+                "additional_instructions": "Focus on practical applications"
+            }
+        }
+
+
+class GenerateContentResponse(BaseModel):
+    """Schema for content generation response"""
+    content_id: str = Field(..., description="UUID of the generated content")
+    status: str = Field(..., description="Generation status (e.g., 'completed', 'failed')")
+    content: Optional[ContentResponse] = Field(None, description="Generated content (if successful)")
+    error: Optional[str] = Field(None, description="Error message (if failed)")
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="Generation metadata (tokens, cost, etc.)")
+    
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "content_id": "987fcdeb-51a2-43f7-8765-1234567890ab",
+                "status": "completed",
+                "metadata": {
+                    "model": "gpt-4o-mini",
+                    "total_tokens": 523,
+                    "cost": 0.000234
+                }
+            }
+        }
+

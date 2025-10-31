@@ -26,7 +26,7 @@ if ! docker ps | grep -q postgres; then
     echo "Please start syllabus services first:"
     echo ""
     echo "  cd /Users/lijojose/work/tulio-academy/syllabus"
-    echo "  docker-compose up -d"
+    echo "  docker compose up -d"
     echo ""
     exit 1
 fi
@@ -73,7 +73,7 @@ echo -e "${YELLOW}[3/6] Initializing content_db database...${NC}"
 # Step 4: Start content service
 echo ""
 echo -e "${YELLOW}[4/6] Starting content service...${NC}"
-docker-compose up -d content-api
+docker compose up -d content-api
 
 echo ""
 echo "Waiting for content API to be ready..."
@@ -87,7 +87,7 @@ for i in {1..30}; do
     fi
     if [ $i -eq 30 ]; then
         echo -e "${RED}✗ Content API failed to start${NC}"
-        echo "Check logs: docker-compose logs content-api"
+        echo "Check logs: docker compose logs content-api"
         exit 1
     fi
     sleep 1
@@ -137,9 +137,9 @@ echo "  • Qdrant:         http://localhost:6333"
 echo ""
 echo "Useful commands:"
 echo "  Check status:     ./scripts/check-status.sh"
-echo "  View logs:        docker-compose logs -f content-api"
-echo "  Stop service:     docker-compose down"
-echo "  Restart:          docker-compose restart content-api"
+echo "  View logs:        docker compose logs -f content-api"
+echo "  Stop service:     docker compose down"
+echo "  Restart:          docker compose restart content-api"
 echo ""
 echo -e "${GREEN}Ready for Phase 2 development!${NC}"
 echo "========================================================"

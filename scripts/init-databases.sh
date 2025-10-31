@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Initialize both syllabus_db and content_db in shared PostgreSQL
-# Run this after starting docker-compose for the first time
+# Run this after starting docker compose for the first time
 
 set -e
 
@@ -18,7 +18,7 @@ echo ""
 if ! docker ps | grep -q postgres; then
     echo -e "${RED}❌ PostgreSQL container not running${NC}"
     echo "Please start services first:"
-    echo "  docker-compose up -d postgres"
+    echo "  docker compose up -d postgres"
     exit 1
 fi
 
@@ -47,6 +47,6 @@ docker exec -i postgres psql -U postgres -c "\l" | grep -E "syllabus_db|content_
 
 echo ""
 echo -e "${GREEN}Next steps:${NC}"
-echo "  1. Start all services: docker-compose up -d"
+echo "  1. Start all services: docker compose up -d"
 echo "  2. Run syllabus migrations (if needed)"
 echo "  3. Run content migrations: docker exec -it content-api alembic upgrade head"

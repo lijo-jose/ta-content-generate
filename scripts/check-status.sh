@@ -26,7 +26,7 @@ echo ""
 # Check Docker Compose services
 echo "Docker Compose Services:"
 echo "------------------------"
-docker-compose ps
+docker compose ps
 
 echo ""
 echo "Service Health Checks:"
@@ -44,7 +44,7 @@ fi
 echo ""
 
 # Check content-postgres
-if docker-compose exec -T content-postgres pg_isready -U content_user > /dev/null 2>&1; then
+if docker compose exec -T content-postgres pg_isready -U content_user > /dev/null 2>&1; then
     echo -e "${GREEN}✓ Content PostgreSQL (port 5433)${NC}"
 else
     echo -e "${RED}✗ Content PostgreSQL (port 5433) - Not ready${NC}"
@@ -64,19 +64,19 @@ echo ""
 # Check recent logs for errors
 echo "Recent Errors in Logs:"
 echo "----------------------"
-ERROR_COUNT=$(docker-compose logs --tail=100 2>/dev/null | grep -i error | wc -l)
+ERROR_COUNT=$(docker compose logs --tail=100 2>/dev/null | grep -i error | wc -l)
 if [ "$ERROR_COUNT" -eq 0 ]; then
     echo -e "${GREEN}✓ No errors in recent logs${NC}"
 else
     echo -e "${YELLOW}⚠ Found $ERROR_COUNT error(s) in recent logs${NC}"
-    echo "  Run 'docker-compose logs' to see details"
+    echo "  Run 'docker compose logs' to see details"
 fi
 
 echo ""
 echo "================================================"
 echo "Quick Commands:"
-echo "  View logs:      docker-compose logs -f"
-echo "  Restart API:    docker-compose restart content-api"
-echo "  Stop all:       docker-compose down"
+echo "  View logs:      docker compose logs -f"
+echo "  Restart API:    docker compose restart content-api"
+echo "  Stop all:       docker compose down"
 echo "  API docs:       http://localhost:8001/docs"
 echo "================================================"
