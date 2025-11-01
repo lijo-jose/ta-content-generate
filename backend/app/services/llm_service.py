@@ -16,6 +16,7 @@ from tenacity import (
     retry_if_exception_type,
 )
 from app.core.config import settings
+from app.schemas.generation import ContentRendererOutput, CONTENT_RENDERER_JSON_SCHEMA
 
 logger = logging.getLogger(__name__)
 
@@ -77,8 +78,14 @@ class LLMService:
         logger.info(f"Generating content with model={model}, schema={response_schema.__name__}")
         
         try:
-            # Convert Pydantic model to JSON Schema
-            schema = response_schema.model_json_schema()
+            # Convert Pydantic model to JSON Schema (or use manual schema for ContentRenderer)
+            if response_schema is ContentRendererOutput:
+                schema = CONTENT_RENDERER_JSON_SCHEMA
+            else:
+                schema = response_schema.model_json_schema()
+            
+            # Debug: Log the generated schema
+            logger.info(f"Generated JSON schema: {json.dumps(schema, indent=2)}")
             
             # Prepare request parameters for Responses API
             # Note: For structured outputs, we need to pass instructions + input

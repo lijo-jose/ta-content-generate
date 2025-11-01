@@ -60,8 +60,6 @@ export default function Home() {
       <main className={styles.main}>
         {currentView === 'generate' && (
           <ContentGenerator
-            topicId="default-topic-123"
-            topicTitle="Sample Topic"
             onContentGenerated={handleContentGenerated}
           />
         )}

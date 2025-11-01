@@ -650,7 +650,53 @@ def _build_generation_prompt(
     topic_description = topic.get("description", "")
     learning_objectives = topic.get("learning_objectives", [])
     
-    base_prompt = f"""Generate educational content for the following topic:
+    # ContentRenderer format instructions (applies to all content types)
+    content_renderer_guide = """
+**IMPORTANT: Output Format**
+
+You MUST return content as an array of block objects. Each block has a "type" property and content.
+
+**Available Block Types:**
+
+1. **heading**: `{"type": "heading", "level": 1-6, "content": "text"}`
+2. **paragraph**: `{"type": "paragraph", "content": "text"}`
+3. **text**: `{"type": "text", "content": "plain text"}`
+4. **math**: `{"type": "math", "content": "\\\\frac{a}{b}", "display": "inline"|"block"}`
+   - Use double backslash for LaTeX: \\\\frac, \\\\sqrt, \\\\sum, \\\\int
+   - inline: for math within text
+   - block: for displayed equations
+5. **mixed**: `{"type": "mixed", "content": "Text with $\\\\frac{a}{b}$ inline math"}`
+   - Use $...$ delimiters for inline math within text
+6. **list**: `{"type": "list", "items": ["item1", "item2"], "ordered": true|false}`
+7. **code**: `{"type": "code", "language": "python", "content": "code"}`
+8. **markdown**: `{"type": "markdown", "content": "**bold** _italic_"}`
+
+**LaTeX Math Syntax:**
+- Fractions: \\\\frac{numerator}{denominator}
+- Square root: \\\\sqrt{x} or \\\\sqrt[n]{x}
+- Superscript: x^{2}, Subscript: x_{1}
+- Greek: \\\\alpha, \\\\beta, \\\\gamma, \\\\theta, \\\\pi, \\\\sigma, \\\\Delta
+- Operators: \\\\sum, \\\\int, \\\\lim, \\\\sin, \\\\cos, \\\\tan, \\\\log
+- Relations: \\\\leq, \\\\geq, \\\\neq, \\\\approx, \\\\equiv
+- Symbols: \\\\infty, \\\\partial, \\\\nabla, \\\\pm, \\\\times, \\\\div
+
+**Example Output Structure:**
+```json
+{
+  "blocks": [
+    {"type": "heading", "level": 2, "content": "Topic Title"},
+    {"type": "paragraph", "content": "Introduction paragraph"},
+    {"type": "mixed", "content": "The formula is $E = mc^{2}$ where..."},
+    {"type": "math", "content": "\\\\frac{-b \\\\pm \\\\sqrt{b^{2} - 4ac}}{2a}", "display": "block"},
+    {"type": "list", "items": ["Point 1", "Point 2"], "ordered": false}
+  ]
+}
+```
+"""
+    
+    base_prompt = f"""{content_renderer_guide}
+
+Generate educational content for the following topic:
 
 **Topic:** {topic_title}
 **Description:** {topic_description}
@@ -668,27 +714,186 @@ def _build_generation_prompt(
     # Add content-type specific instructions
     if content_type == "mcq_single":
         base_prompt += """
-Create a high-quality multiple-choice question with exactly 4 options.
-- Ensure the question tests understanding, not just memorization
+**MCQ Structure (using ContentRenderer blocks):**
+1. Start with a heading block for the question
+2. Use paragraph/mixed blocks for question context
+3. Use a list block (ordered=true) for options (A, B, C, D)
+4. Add a heading "Explanation" (level 3)
+5. Use paragraph/mixed/math blocks to explain the correct answer
+6. Add a heading "Hint" (level 3) if helpful
+7. Use paragraph blocks for the hint
+
+**Requirements:**
+- Exactly 4 options (A, B, C, D)
 - Make distractors plausible but clearly incorrect
-- Provide a clear explanation of why the correct answer is right
-- Use proper formatting for any mathematical notation
+- Provide clear explanation with reasoning
+- Use math blocks for mathematical expressions
+- Use mixed blocks for inline math within sentences
+
+**Example:**
+```json
+{
+  "blocks": [
+    {"type": "heading", "level": 2, "content": "Question"},
+    {"type": "mixed", "content": "What is the derivative of $f(x) = x^{2}$ with respect to $x$?"},
+    {"type": "list", "items": ["A) $x$", "B) $2x$", "C) $x^{2}$", "D) $2$"], "ordered": true},
+    {"type": "heading", "level": 3, "content": "Explanation"},
+    {"type": "mixed", "content": "Using the power rule $\\\\frac{d}{dx}x^{n} = nx^{n-1}$, we get:"},
+    {"type": "math", "content": "\\\\frac{d}{dx}x^{2} = 2x^{2-1} = 2x", "display": "block"},
+    {"type": "paragraph", "content": "Therefore, the correct answer is B) 2x."}
+  ]
+}
+```
 """
     elif content_type == "short_notes":
         base_prompt += """
-Create concise, focused notes that capture the essential concepts.
-- Include 3-7 key points
+**Short Notes Structure (using ContentRenderer blocks):**
+1. Start with a heading block for the title
+2. Add a paragraph block for summary/overview
+3. Use heading (level 3) for "Key Points"
+4. Use list blocks for key concepts
+5. Add heading "Examples" if applicable
+6. Use paragraph/mixed/math blocks for examples
+7. End with "Remember" section using paragraph blocks
+
+**Requirements:**
+- 3-7 key points
+- Concise and focused
+- Use mixed blocks for text with inline math
+- Use math blocks (display=block) for important formulas
 - Add practical examples where helpful
-- Include memory aids if applicable
-- Use clear, concise language
+
+**Example:**
+```json
+{
+  "blocks": [
+    {"type": "heading", "level": 2, "content": "Quadratic Formula"},
+    {"type": "paragraph", "content": "The quadratic formula solves equations of the form ax² + bx + c = 0."},
+    {"type": "heading", "level": 3, "content": "Formula"},
+    {"type": "math", "content": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^{2} - 4ac}}{2a}", "display": "block"},
+    {"type": "heading", "level": 3, "content": "Key Points"},
+    {"type": "list", "items": ["Works for any quadratic equation", "± gives two solutions", "Discriminant b²-4ac determines solution types"], "ordered": false}
+  ]
+}
+```
 """
     elif content_type == "problem_solving":
         base_prompt += """
-Create a problem that applies the concepts from this topic.
-- Provide clear given information
-- Show step-by-step solution process
-- Explain the reasoning at each step
+**Problem Solving Structure (using ContentRenderer blocks):**
+1. Heading "Problem" (level 2)
+2. Paragraph/mixed blocks for problem statement
+3. Heading "Given" (level 3) with list of given data
+4. Heading "Solution" (level 3)
+5. Step-by-step solution using:
+   - Heading (level 4) for each step: "Step 1: Description"
+   - Paragraph/mixed blocks for explanation
+   - Math blocks (display=block) for key equations
+6. Heading "Answer" (level 3)
+7. Paragraph/mixed block for final answer
+
+**Requirements:**
+- Clear problem statement
+- List all given information
+- Show detailed step-by-step reasoning
+- Use math blocks for calculations
 - Highlight key concepts used
+- Provide final answer clearly
+
+**Example:**
+```json
+{
+  "blocks": [
+    {"type": "heading", "level": 2, "content": "Problem"},
+    {"type": "mixed", "content": "Find the area of a circle with radius $r = 5$ cm."},
+    {"type": "heading", "level": 3, "content": "Given"},
+    {"type": "list", "items": ["Radius r = 5 cm", "Formula: A = πr²"], "ordered": false},
+    {"type": "heading", "level": 3, "content": "Solution"},
+    {"type": "heading", "level": 4, "content": "Step 1: Apply the formula"},
+    {"type": "math", "content": "A = \\\\pi r^{2} = \\\\pi (5)^{2}", "display": "block"},
+    {"type": "heading", "level": 4, "content": "Step 2: Calculate"},
+    {"type": "math", "content": "A = 25\\\\pi \\\\approx 78.54 \\\\text{ cm}^{2}", "display": "block"},
+    {"type": "heading", "level": 3, "content": "Answer"},
+    {"type": "mixed", "content": "The area is $25\\\\pi$ cm² or approximately 78.54 cm²."}
+  ]
+}
+```
+"""
+    elif content_type == "quick_reference":
+        base_prompt += """
+**Quick Reference Structure (using ContentRenderer blocks):**
+1. Heading for title (level 2)
+2. Paragraph for brief description
+3. Heading "Formula/Concept" (level 3)
+4. Math blocks for formulas (display=block)
+5. Heading "When to Use" (level 3)
+6. List of use cases
+7. Heading "Example" (level 3)
+8. Paragraph/mixed/math blocks for example
+
+**Requirements:**
+- Concise and scannable
+- Clear formula presentation
+- Practical use cases
+- Quick example
+- Use math blocks for formulas
+"""
+    elif content_type == "qa_pair":
+        base_prompt += """
+**Q&A Pair Structure (using ContentRenderer blocks):**
+1. Heading "Question" (level 2)
+2. Paragraph/mixed blocks for question
+3. Heading "Answer" (level 2)
+4. Paragraph/mixed/math blocks for answer
+5. Heading "Explanation" (level 3) if needed
+6. Additional paragraph/mixed/math blocks for details
+
+**Requirements:**
+- Clear, specific question
+- Comprehensive answer
+- Use mixed blocks for inline math
+- Use math blocks for displayed equations
+- Provide context and reasoning
+"""
+    elif content_type == "flashcard":
+        base_prompt += """
+**Flashcard Structure (using ContentRenderer blocks):**
+1. Heading "Front" (level 2)
+2. Paragraph/mixed blocks for question/term
+3. Heading "Back" (level 2)
+4. Paragraph/mixed/math blocks for answer/definition
+5. Heading "Hint" (level 3) if helpful
+6. Paragraph blocks for hint
+
+**Requirements:**
+- Front: Concise question or term
+- Back: Clear answer or definition
+- Use mixed blocks for inline math
+- Optional hint for complex concepts
+- Keep it focused and memorable
+"""
+    elif content_type == "detailed_description":
+        base_prompt += """
+**Detailed Description Structure (using ContentRenderer blocks):**
+1. Main heading for title (level 1)
+2. Heading "Introduction" (level 2)
+3. Paragraph blocks for introduction
+4. Multiple sections, each with:
+   - Heading for section title (level 2)
+   - Paragraph/mixed/math blocks for content
+   - List blocks for key points
+   - Math blocks for formulas
+5. Heading "Conclusion" (level 2)
+6. Paragraph blocks for conclusion
+7. Heading "Key Takeaways" (level 2)
+8. List of takeaways
+
+**Requirements:**
+- Comprehensive coverage of topic
+- Well-organized sections (2-5 sections)
+- Use mixed blocks for inline math
+- Use math blocks for important formulas
+- 3-7 key takeaways
+- Clear, educational tone
 """
     
     return base_prompt

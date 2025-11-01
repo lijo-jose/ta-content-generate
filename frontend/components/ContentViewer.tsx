@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { contentApi, ContentItem } from '@/lib/contentApi';
+import ContentRenderer from './ContentRenderer/ContentRenderer';
 import styles from './ContentViewer.module.css';
 
 interface ContentViewerProps {
@@ -75,167 +76,42 @@ export default function ContentViewer({ content, onUpdate, onDelete, onClose }: 
   };
 
   const renderContentData = () => {
-    // Get content data from question_data, answer_data, or content_blocks
-    const questionData = editedContent.question_data;
-    const answerData = editedContent.answer_data;
+    // Get content blocks - ContentRenderer format
     const contentBlocks = editedContent.content_blocks;
 
-    switch (editedContent.content_type) {
-      case 'mcq_single':
-        if (!questionData) return <div>No question data available</div>;
-        return (
-          <div className={styles.mcqContent}>
-            <div className={styles.question}>
-              <strong>Question:</strong> {questionData.question}
-            </div>
-            <div className={styles.options}>
-              {questionData.options?.map((option: any, index: number) => (
-                <div
-                  key={index}
-                  className={`${styles.option} ${
-                    option.id === questionData.correct_option ? styles.correctOption : ''
-                  }`}
-                >
-                  <span className={styles.optionId}>{option.id}.</span>
-                  <span>{option.text}</span>
-                </div>
-              ))}
-            </div>
-            {answerData && (
-              <div className={styles.explanation}>
-                <strong>Explanation:</strong> {answerData.explanation}
-              </div>
-            )}
-          </div>
-        );
-
-      case 'short_notes':
-        if (!contentBlocks) return <div>No content blocks available</div>;
-        return (
-          <div className={styles.notesContent}>
-            {contentBlocks.map((block: any, index: number) => (
-              <div key={index} className={styles.noteSection}>
-                <h4>{block.title || `Section ${index + 1}`}</h4>
-                {block.content && <p>{block.content}</p>}
-                {block.points && block.points.map((point: string, pIndex: number) => (
-                  <p key={pIndex}>• {point}</p>
-                ))}
-              </div>
-            ))}
-          </div>
-        );
-
-      case 'problem_solving':
-        if (!questionData || !answerData) return <div>No problem data available</div>;
-        return (
-          <div className={styles.problemContent}>
-            <div className={styles.problemStatement}>
-              <strong>Problem:</strong> {questionData.problem_statement || questionData.question}
-            </div>
-            <div className={styles.solution}>
-              <strong>Solution:</strong>
-              {answerData.solution_steps?.map((step: any, index: number) => (
-                <div key={index} className={styles.solutionStep}>
-                  <div className={styles.stepNumber}>Step {step.step_number || index + 1}</div>
-                  <div className={styles.stepContent}>
-                    <div>{step.description || step.content}</div>
-                    {step.formula && (
-                      <div className={styles.formula}>
-                        <code>{step.formula}</code>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-            {answerData.final_answer && (
-              <div className={styles.finalAnswer}>
-                <strong>Final Answer:</strong> {answerData.final_answer}
-              </div>
-            )}
-          </div>
-        );
-
-      case 'quick_reference':
-        if (!contentBlocks) return <div>No reference data available</div>;
-        return (
-          <div className={styles.referenceContent}>
-            {contentBlocks.map((block: any, index: number) => (
-              <div key={index} className={styles.definition}>
-                {block.term && <strong>{block.term}:</strong>}
-                {block.definition && <div>{block.definition}</div>}
-                {block.content && <div>{block.content}</div>}
-                {block.example && (
-                  <div className={styles.example}>
-                    <em>Example: {block.example}</em>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        );
-
-      case 'qa_pair':
-        if (!questionData || !answerData) return <div>No Q&A data available</div>;
-        return (
-          <div className={styles.qaContent}>
-            <div className={styles.qaPairQuestion}>
-              <strong>Q:</strong> {questionData.question}
-            </div>
-            <div className={styles.qaPairAnswer}>
-              <strong>A:</strong> {answerData.answer}
-            </div>
-          </div>
-        );
-
-      case 'flashcard':
-        if (!questionData || !answerData) return <div>No flashcard data available</div>;
-        return (
-          <div className={styles.flashcardContent}>
-            <div className={styles.flashcardFront}>
-              <div className={styles.flashcardLabel}>Front</div>
-              <div>{questionData.front || questionData.question}</div>
-            </div>
-            <div className={styles.flashcardBack}>
-              <div className={styles.flashcardLabel}>Back</div>
-              <div>{answerData.back || answerData.answer}</div>
-            </div>
-          </div>
-        );
-
-      case 'detailed_description':
-        if (!contentBlocks) return <div>No content blocks available</div>;
-        return (
-          <div className={styles.descriptionContent}>
-            {contentBlocks.map((block: any, index: number) => (
-              <div key={index} className={styles.contentBlock}>
-                {block.type === 'heading' && <h3>{block.content}</h3>}
-                {block.type === 'paragraph' && <p>{block.content}</p>}
-                {block.type === 'list' && block.items && (
-                  <ul>
-                    {block.items.map((item: string, iIndex: number) => (
-                      <li key={iIndex}>{item}</li>
-                    ))}
-                  </ul>
-                )}
-                {block.type === 'code' && (
-                  <pre>
-                    <code>{block.content}</code>
-                  </pre>
-                )}
-                {!block.type && <p>{block.content || JSON.stringify(block)}</p>}
-              </div>
-            ))}
-          </div>
-        );
-
-      default:
-        return (
-          <pre className={styles.rawJson}>
-            {JSON.stringify({ questionData, answerData, contentBlocks }, null, 2)}
-          </pre>
-        );
+    // If content_blocks exists and is an array, use ContentRenderer
+    if (contentBlocks && Array.isArray(contentBlocks) && contentBlocks.length > 0) {
+      return <ContentRenderer blocks={contentBlocks} />;
     }
+
+    // Fallback: If still using old format with question_data/answer_data
+    const questionData = editedContent.question_data;
+    const answerData = editedContent.answer_data;
+
+    if (!questionData && !answerData && !contentBlocks) {
+      return <div className={styles.noContent}>No content available</div>;
+    }
+
+    // Display old format data as fallback
+    return (
+      <div className={styles.legacyContent}>
+        <div className={styles.notice}>
+          <strong>Note:</strong> This content uses the legacy format. Please regenerate for better formatting.
+        </div>
+        {questionData && (
+          <div className={styles.section}>
+            <h3>Question Data</h3>
+            <pre>{JSON.stringify(questionData, null, 2)}</pre>
+          </div>
+        )}
+        {answerData && (
+          <div className={styles.section}>
+            <h3>Answer Data</h3>
+            <pre>{JSON.stringify(answerData, null, 2)}</pre>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (

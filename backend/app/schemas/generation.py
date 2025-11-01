@@ -5,7 +5,8 @@ These schemas define the structure that OpenAI must follow when generating conte
 They are used with OpenAI's Structured Outputs feature to ensure valid, type-safe responses.
 """
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional
+from typing import List, Optional, Literal, Union, Annotated
+
 
 
 # ============================================================================
@@ -184,34 +185,43 @@ class Flashcard(BaseModel):
 class DetailedSection(BaseModel):
     """Section in detailed description."""
     model_config = ConfigDict(extra='forbid')
-    
     heading: str = Field(description="Section heading")
     content: str = Field(description="Section content in ContentRenderer format")
 
+# Simplified block model (top-level)
+class ContentBlockSimple(BaseModel):
+    """Simplified content block supporting multiple types without union complexity."""
+    model_config = ConfigDict(extra='forbid')
+    type: Literal[
+        "heading",
+        "paragraph",
+        "text",
+        "math",
+        "mixed",
+        "markdown",
+        "list",
+        "code",
+        "html",
+        "svg"
+    ]
+    content: Optional[str] = Field(default=None, description="Primary textual/content string")
+    level: Optional[int] = Field(default=None, ge=1, le=6, description="Heading level if type=heading")
+    display: Optional[Literal["inline", "block"]] = Field(default=None, description="Math display mode if type=math")
+    items: Optional[List[str]] = Field(default=None, description="List of items if type=list")
+    ordered: Optional[bool] = Field(default=None, description="Whether list is ordered (type=list)")
+    language: Optional[str] = Field(default=None, description="Programming language if type=code")
 
-class DetailedDescription(BaseModel):
-    """Schema for detailed, long-form content."""
+
+ContentBlock = ContentBlockSimple
+
+
+class ContentRendererOutput(BaseModel):
+    """Output format for ContentRenderer-compatible content."""
     model_config = ConfigDict(extra='forbid')
     
-    title: str = Field(description="Title of the content")
-    introduction: str = Field(description="Introduction in ContentRenderer format")
-    sections: List[DetailedSection] = Field(
-        description="Content sections",
-        min_length=2
-    )
-    conclusion: str = Field(
-        description="Conclusion in ContentRenderer format (use empty string if none)"
-    )
-    key_takeaways: List[str] = Field(
-        description="Key takeaways (3-7 items)",
-        min_length=3,
-        max_length=7
-    )
-    further_reading: List[str] = Field(
-        description="Suggestions for further reading (use empty list if none)"
-    )
-    tags: List[str] = Field(
-        description="Relevant tags (use empty list if none)"
+    blocks: List[ContentBlockSimple] = Field(
+        min_length=1,
+        description="Array of content blocks to render"
     )
 
 
@@ -219,15 +229,58 @@ class DetailedDescription(BaseModel):
 # Schema Mapping
 # ============================================================================
 
-# Map content type to its corresponding schema
+# Map content type to its corresponding schema (using ContentRenderer format)
 CONTENT_TYPE_SCHEMAS = {
-    "mcq_single": MCQSingleAnswer,
-    "short_notes": ShortNotes,
-    "problem_solving": ProblemSolving,
-    "quick_reference": QuickReference,
-    "qa_pair": QAPair,
-    "flashcard": Flashcard,
-    "detailed_description": DetailedDescription,
+    "mcq_single": ContentRendererOutput,
+    "short_notes": ContentRendererOutput,
+    "problem_solving": ContentRendererOutput,
+    "quick_reference": ContentRendererOutput,
+    "qa_pair": ContentRendererOutput,
+    "flashcard": ContentRendererOutput,
+    "detailed_description": ContentRendererOutput,
+}
+
+
+# Manual JSON schema for ContentRendererOutput compatible with OpenAI
+CONTENT_RENDERER_JSON_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "blocks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "heading",
+                            "paragraph",
+                            "text",
+                            "math",
+                            "mixed",
+                            "markdown",
+                            "list",
+                            "code",
+                            "html",
+                            "svg"
+                        ],
+                        "description": "Content block type"
+                    },
+                    "content": {"type": "string"},
+                    "level": {"type": "integer", "minimum": 1, "maximum": 6},
+                    "display": {"type": "string", "enum": ["inline", "block"]},
+                    "language": {"type": "string"},
+                    "items": {"type": "array", "items": {"type": "string"}},
+                    "ordered": {"type": "boolean"}
+                },
+                "required": ["type"]
+            }
+        }
+    },
+    "required": ["blocks"],
 }
 
 
