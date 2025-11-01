@@ -505,6 +505,8 @@ async def generate_content(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         
+        logger.info(f"response schema {response_schema}")
+        
         # Step 2: Fetch topic from Syllabus API
         syllabus_client = get_syllabus_client()
         try:
@@ -513,6 +515,8 @@ async def generate_content(
             raise HTTPException(status_code=404, detail=str(e))
         except SyllabusAPIError as e:
             raise HTTPException(status_code=503, detail=f"Syllabus API error: {str(e)}")
+    
+        logger.info(f"syllabus content {topic}")
         
         # Step 3: Generate prompt
         prompt = _build_generation_prompt(
@@ -521,10 +525,14 @@ async def generate_content(
             difficulty_level=request.difficulty_level or topic.get("difficulty_level", "intermediate"),
             additional_instructions=request.additional_instructions
         )
+
+        logger.info(prompt)
         
         # Step 4: Call LLM service
         llm_service = get_llm_service()
         model = get_model_for_content_type(request.content_type)
+
+        logger.info(f"model {model}")
         
         try:
             result = await llm_service.generate_content(
@@ -539,6 +547,8 @@ async def generate_content(
                 status_code=500,
                 detail=f"Content generation failed: {str(e)}"
             )
+        
+#        return "success"
         
         # Step 5: Store in database
         content_id = uuid.uuid4()

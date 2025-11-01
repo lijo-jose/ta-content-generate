@@ -204,7 +204,7 @@ class ContentBlockSimple(BaseModel):
         "html",
         "svg"
     ]
-    content: Optional[str] = Field(default=None, description="Primary textual/content string")
+    content: str = Field(description="Primary textual/content string (required for all block types)")
     level: Optional[int] = Field(default=None, ge=1, le=6, description="Heading level if type=heading")
     display: Optional[Literal["inline", "block"]] = Field(default=None, description="Math display mode if type=math")
     items: Optional[List[str]] = Field(default=None, description="List of items if type=list")
@@ -242,6 +242,9 @@ CONTENT_TYPE_SCHEMAS = {
 
 
 # Manual JSON schema for ContentRendererOutput compatible with OpenAI
+# Note: OpenAI's strict mode requires ALL defined properties to be in "required" array.
+# We use a minimal schema with only type and content. Additional metadata can be
+# embedded in the content string (e.g., "H1: Title" for headings, language on first line for code).
 CONTENT_RENDERER_JSON_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -269,14 +272,12 @@ CONTENT_RENDERER_JSON_SCHEMA = {
                         ],
                         "description": "Content block type"
                     },
-                    "content": {"type": "string"},
-                    "level": {"type": "integer", "minimum": 1, "maximum": 6},
-                    "display": {"type": "string", "enum": ["inline", "block"]},
-                    "language": {"type": "string"},
-                    "items": {"type": "array", "items": {"type": "string"}},
-                    "ordered": {"type": "boolean"}
+                    "content": {
+                        "type": "string",
+                        "description": "Primary text content. For lists, use newline-separated items. For headings, prefix with level (e.g., 'H1: Title'). For code, include language as first line."
+                    }
                 },
-                "required": ["type"]
+                "required": ["type", "content"]
             }
         }
     },
